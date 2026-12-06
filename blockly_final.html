@@ -1,0 +1,2611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Blockly Turtle Drawing</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/blockly/9.3.3/blockly.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0f1117;
+      --panel: #181c25;
+      --border: #2a2f3d;
+      --accent: #00e5a0;
+      --accent2: #5b8dee;
+      --warn: #f5a623;
+      --danger: #ff5c5c;
+      --text: #e2e8f0;
+      --muted: #6b7a99;
+      --canvas-bg: #ffffff;
+      --radius: 10px;
+      --mono: 'JetBrains Mono', monospace;
+      --display: 'Syne', sans-serif;
+    }
+
+    body {
+      display: flex;
+      height: 100vh;
+      overflow: hidden;
+      font-family: var(--mono);
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    /* ── Left: Blockly ── */
+    #blocklyDiv {
+      width: 52%;
+      height: 100%;
+      flex-shrink: 0;
+      border-right: 2px solid var(--border);
+    }
+
+    /* ── Right: controls + canvas ── */
+    #rightPanel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      overflow-y: auto;
+    }
+
+    /* Header bar */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .header-title {
+      font-family: var(--display);
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      color: var(--accent);
+    }
+    .header-title span { color: var(--text); }
+
+    /* Toolbar buttons */
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 7px 14px; font-size: 12px; font-weight: 700;
+      font-family: var(--mono); cursor: pointer;
+      border: 1.5px solid transparent; border-radius: 6px;
+      transition: all 0.15s; letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .btn-run    { background: var(--accent);  color: #0f1117; border-color: var(--accent); }
+    .btn-run:hover { filter: brightness(1.12); }
+    .btn-clear  { background: transparent; color: var(--muted); border-color: var(--border); }
+    .btn-clear:hover { color: var(--text); border-color: var(--muted); }
+    .btn-export { background: transparent; color: var(--accent2); border-color: var(--accent2); }
+    .btn-export:hover { background: var(--accent2); color: #fff; }
+    .btn-speed  { background: transparent; color: var(--warn); border-color: var(--border); font-size: 11px; padding: 7px 10px; }
+    .btn-speed:hover { border-color: var(--warn); }
+
+    /* Canvas area */
+    .canvas-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    #canvas {
+      border-radius: var(--radius);
+      background: var(--canvas-bg);
+      box-shadow: 0 0 0 2px var(--border), 0 8px 32px rgba(0,0,0,0.5);
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    /* Speed row */
+    .speed-row {
+      display: flex; align-items: center; gap: 10px;
+      padding: 0 14px 10px 14px;
+    }
+    .speed-row label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+    .speed-row input[type=range] { flex: 1; accent-color: var(--warn); }
+    #speedVal { font-size: 11px; color: var(--warn); min-width: 30px; }
+
+    /* ── Header right: backend URL ── */
+    .header-right {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .url-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+    .url-input {
+      font-family: var(--mono); font-size: 11px;
+      background: var(--panel); color: var(--muted);
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 4px 8px; width: 170px;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .url-input:focus { outline: none; border-color: var(--accent2); color: var(--text); }
+
+    /* ── Task Panel ── */
+    #taskPanel {
+      background: linear-gradient(135deg, #131822 0%, #1a1f2e 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      flex-shrink: 0;
+    }
+    .task-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .task-eyebrow {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: var(--warn);
+    }
+    .task-actions { display: flex; align-items: center; gap: 6px; }
+    .task-btn {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      padding: 4px 10px; border-radius: 5px; cursor: pointer;
+      border: 1px solid var(--warn); color: var(--warn);
+      background: transparent; transition: all 0.15s; letter-spacing: 0.04em;
+    }
+    .task-btn:hover { background: var(--warn); color: #0f1117; }
+    #taskSelect {
+      font-family: var(--mono); font-size: 11px;
+      background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 4px 8px; cursor: pointer;
+    }
+    #taskSelect:focus { outline: none; border-color: var(--warn); }
+
+
+    /* ── Test Case Panel ── */
+    #testCasePanel {
+      background: #111722;
+      border-bottom: 1px solid var(--border);
+      padding: 9px 14px;
+    }
+    .testcase-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 7px;
+    }
+    .testcase-eyebrow {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #a78bfa;
+    }
+    .testcase-controls {
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    #testCaseSelect {
+      min-width: 250px;
+      max-width: 100%;
+      font-family: var(--mono); font-size: 10px;
+      background: var(--panel); color: var(--text);
+      border: 1px solid var(--border); border-radius: 5px;
+      padding: 5px 8px; cursor: pointer;
+    }
+    #testCaseSelect:focus { outline: none; border-color: #a78bfa; }
+    .testcase-btn {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      padding: 5px 9px; border-radius: 5px; cursor: pointer;
+      border: 1px solid #a78bfa; color: #c4b5fd;
+      background: transparent; transition: all 0.15s;
+      letter-spacing: 0.03em; text-transform: uppercase;
+    }
+    .testcase-btn:hover { background: #a78bfa; color: #111722; }
+    .testcase-btn.primary { background: #7c3aed; color: #fff; border-color: #7c3aed; }
+    .testcase-btn.primary:hover { filter: brightness(1.12); }
+    .testcase-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .testcase-meta {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      font-size: 9px; color: var(--muted); line-height: 1.5;
+    }
+    .testcase-chip {
+      display: inline-flex; align-items: center;
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 2px 6px; color: var(--text); background: rgba(255,255,255,0.02);
+    }
+    .testcase-chip.expected { color: #c4b5fd; border-color: rgba(167,139,250,0.35); }
+    .testcase-status { margin-left: auto; color: var(--muted); }
+    .testcase-status.ok { color: var(--accent); }
+    .testcase-status.running { color: var(--warn); }
+
+    .task-prompt {
+      background: rgba(245,166,35,0.07);
+      border: 1px solid rgba(245,166,35,0.25);
+      border-radius: 7px;
+      padding: 10px 14px;
+      min-height: 38px;
+      display: flex; align-items: center;
+    }
+    .task-prompt-idle { font-size: 12px; color: var(--muted); font-style: italic; }
+    .task-prompt-text {
+      font-size: 14px; font-weight: 700; color: var(--warn);
+      letter-spacing: 0.02em;
+    }
+    .task-prompt-sub {
+      font-size: 10px; color: var(--muted); margin-top: 3px;
+      display: flex; gap: 10px; flex-wrap: wrap;
+    }
+    .task-tag {
+      background: rgba(91,141,238,0.15); border: 1px solid rgba(91,141,238,0.3);
+      color: var(--accent2); border-radius: 3px; padding: 1px 6px;
+      font-size: 10px; font-weight: 700; letter-spacing: 0.05em;
+    }
+
+    /* Grade button */
+    .btn-grade {
+      background: linear-gradient(135deg, #7c3aed, #5b8dee);
+      color: #fff; border-color: transparent;
+      position: relative; overflow: hidden;
+    }
+    .btn-grade:hover:not(:disabled) { filter: brightness(1.15); }
+    .btn-grade:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-check {
+      background: transparent;
+      color: #00e5a0; border-color: #00e5a0;
+    }
+    .btn-check:hover:not(:disabled) { background: rgba(0,229,160,0.1); }
+    .btn-check:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    /* ── Grade Panel ── */
+    .grade-panel {
+      border-top: 2px solid var(--border);
+      background: #0f1420;
+      flex-shrink: 0;
+      transition: all 0.3s ease;
+    }
+    .grade-panel.hidden { display: none; }
+
+    .grade-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .grade-eyebrow {
+      font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #a78bfa;
+    }
+    .grade-close {
+      background: transparent; border: none; color: var(--muted);
+      cursor: pointer; font-size: 13px; padding: 2px 6px;
+      border-radius: 4px; transition: color 0.15s;
+    }
+    .grade-close:hover { color: var(--danger); }
+
+    #gradeContent { padding: 12px 14px 14px; }
+
+    /* Score display */
+    .score-row {
+      display: flex; align-items: center; gap: 16px; margin-bottom: 12px;
+    }
+    .score-circle {
+      width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-family: var(--display); font-weight: 800;
+      border: 3px solid;
+      position: relative;
+    }
+    .score-circle .score-num  { font-size: 22px; line-height: 1; }
+    .score-circle .score-unit { font-size: 10px; opacity: 0.7; }
+    .score-A { border-color: #00e5a0; color: #00e5a0; background: rgba(0,229,160,0.08); }
+    .score-B { border-color: #5b8dee; color: #5b8dee; background: rgba(91,141,238,0.08); }
+    .score-C { border-color: #f5a623; color: #f5a623; background: rgba(245,166,35,0.08); }
+    .score-D { border-color: #ff5c5c; color: #ff5c5c; background: rgba(255,92,92,0.08); }
+
+    .score-meta { flex: 1; }
+    .score-verdict {
+      font-size: 16px; font-weight: 700; margin-bottom: 4px;
+    }
+    .score-detail { font-size: 11px; color: var(--muted); line-height: 1.6; }
+
+    /* Breakdown bars */
+    .breakdown { margin-top: 10px; display: flex; flex-direction: column; gap: 5px; }
+    .bd-row { display: flex; align-items: center; gap: 8px; font-size: 11px; }
+    .bd-label { width: 110px; color: var(--muted); flex-shrink: 0; }
+    .bd-track { flex: 1; background: var(--border); border-radius: 3px; height: 6px; overflow: hidden; }
+    .bd-fill  { height: 100%; border-radius: 3px; transition: width 0.5s ease; }
+    .bd-val   { width: 36px; text-align: right; color: var(--text); flex-shrink: 0; font-weight: 700; }
+
+    /* Loading spinner */
+    .grade-loading {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 13px; color: var(--muted); padding: 8px 0;
+    }
+    .grade-spinner {
+      width: 18px; height: 18px; border-radius: 50%;
+      border: 2px solid var(--border); border-top-color: #a78bfa;
+      animation: spin 0.7s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── Creativity-aware analysis ── */
+    .analysis-section {
+      margin-top: 12px;
+      padding-top: 11px;
+      border-top: 1px solid var(--border);
+    }
+    .analysis-title {
+      font-size: 11px; font-weight: 800; color: #a78bfa;
+      letter-spacing: 0.04em; margin-bottom: 8px;
+    }
+    .analysis-summary {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; font-size: 11px; color: var(--text); margin-bottom: 7px;
+    }
+    .analysis-badge {
+      font-size: 9px; font-weight: 800; letter-spacing: 0.08em;
+      border-radius: 4px; padding: 3px 6px; flex-shrink: 0;
+    }
+    .badge-ok { color:#00e5a0; background:rgba(0,229,160,.1); border:1px solid rgba(0,229,160,.25); }
+    .badge-warn { color:#f5a623; background:rgba(245,166,35,.1); border:1px solid rgba(245,166,35,.25); }
+    .analysis-item {
+      display:flex; align-items:center; gap:7px; padding:5px 7px; margin-top:4px;
+      border-radius:5px; font-size:10.5px; background:rgba(255,255,255,.02);
+    }
+    .analysis-item strong { margin-left:auto; font-size:9px; }
+    .analysis-ok .analysis-icon { color:#00e5a0; }
+    .analysis-ok strong { color:#00e5a0; }
+    .analysis-warn .analysis-icon { color:#f5a623; }
+    .analysis-warn strong { color:#f5a623; }
+    .creative-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; }
+    .creative-card {
+      border:1px solid var(--border); border-radius:6px; padding:8px;
+      background:rgba(167,139,250,.035); display:flex; flex-direction:column; gap:3px;
+    }
+    .creative-card span { font-size:9px; color:var(--muted); }
+    .creative-card strong { font-size:16px; color:#e9ddff; }
+    .feature-list { margin-top:8px; }
+    .mini-label { font-size:9px; color:var(--muted); margin-bottom:5px; }
+    .feature-chip {
+      display:inline-block; font-size:9.5px; padding:4px 6px; margin:0 4px 4px 0;
+      border-radius:4px; color:#d9c8ff; background:rgba(167,139,250,.09);
+      border:1px solid rgba(167,139,250,.2);
+    }
+    .method-note { margin-top:8px; font-size:9px; line-height:1.5; color:var(--muted); }
+    .feedback-section { padding-bottom:2px; }
+    .feedback-heading { font-size:10.5px; font-weight:800; color:var(--text); margin:8px 0 3px; }
+    .feedback-list { margin:0; padding-left:17px; color:var(--muted); font-size:10.5px; line-height:1.65; }
+    .feedback-list li { margin-bottom:2px; }
+
+    /* ── Code Viewer ── */
+    #codePanel {
+      border-top: 1px solid var(--border);
+      background: #0d1016;
+      display: flex;
+      flex-direction: column;
+      max-height: 240px;
+      transition: max-height 0.25s ease;
+      flex-shrink: 0;
+    }
+    #codePanel.collapsed { max-height: 36px; overflow: hidden; }
+
+    .code-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      background: #0d1016;
+      flex-shrink: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+    .code-header-left {
+      display: flex; align-items: center; gap: 8px;
+    }
+    .code-label {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--accent2);
+    }
+    .code-live-dot {
+      width: 6px; height: 6px; border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+      animation: pulse-dot 2s ease infinite;
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+    .code-header-right {
+      display: flex; align-items: center; gap: 6px;
+    }
+    .code-btn {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      padding: 3px 8px; border-radius: 4px; cursor: pointer;
+      border: 1px solid var(--border);
+      background: transparent; color: var(--muted);
+      transition: all 0.15s;
+    }
+    .code-btn:hover { color: var(--text); border-color: var(--muted); }
+    .code-btn.copied { color: var(--accent); border-color: var(--accent); }
+
+    .code-toggle-icon { font-size: 11px; color: var(--muted); transition: transform 0.2s; }
+    #codePanel.collapsed .code-toggle-icon { transform: rotate(180deg); }
+
+    #codeScroll {
+      overflow-y: auto; overflow-x: auto;
+      flex: 1;
+      padding: 10px 14px 12px;
+    }
+    #codeScroll::-webkit-scrollbar { width: 4px; height: 4px; }
+    #codeScroll::-webkit-scrollbar-track { background: transparent; }
+    #codeScroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+    #codeOutput {
+      font-family: var(--mono); font-size: 11.5px;
+      line-height: 1.7; white-space: pre;
+      margin: 0; tab-size: 2;
+    }
+    /* Syntax colours */
+    .tok-kw   { color: #c792ea; }  /* keywords: function, var, if  */
+    .tok-fn   { color: #82aaff; }  /* function calls               */
+    .tok-num  { color: #f78c6c; }  /* numbers                      */
+    .tok-str  { color: #c3e88d; }  /* strings                      */
+    .tok-cmt  { color: #546e7a; font-style: italic; }
+    .tok-pun  { color: #89ddff; }  /* punctuation: ( ) ; ,         */
+    .tok-plain { color: #e2e8f0; }
+
+    /* Empty state */
+    .code-empty {
+      color: var(--muted); font-size: 11px;
+      font-style: italic; padding: 2px 0;
+    }
+  </style>
+</head>
+<body>
+
+<div id="blocklyDiv"></div>
+
+<div id="rightPanel">
+  <div class="header">
+    <div class="header-title">🐢 Turtle<span>Blocks</span></div>
+    <div class="header-right">
+      <label class="url-label">Backend:</label>
+      <input type="text" id="backendUrl" value="http://localhost:5000" class="url-input" />
+    </div>
+  </div>
+
+  <!-- ── Task Panel ── -->
+  <div id="taskPanel">
+    <div class="task-header">
+      <span class="task-eyebrow">📋 TASK</span>
+      <div class="task-actions">
+        <button class="task-btn" onclick="pickRandomTask()">🎲 Random</button>
+        <select id="taskSelect" onchange="selectTask(this.value)">
+          <option value="">— Select a Task —</option>
+          <optgroup label="Simple Shapes">
+            <option value="square_yellow">Draw a Yellow Square</option>
+            <option value="circle_red">Draw a Red Circle</option>
+            <option value="triangle_blue">Draw a Blue Triangle</option>
+            <option value="star_orange">Draw an Orange Star</option>
+            <option value="rectangle_green">Draw a Green Rectangle</option>
+          </optgroup>
+          <optgroup label="Composite Shapes">
+            <option value="house">Draw a House</option>
+            <option value="tree">Draw a Tree</option>
+            <option value="sun">Draw a Sun</option>
+          </optgroup>
+        </select>
+      </div>
+    </div>
+    <div id="taskPrompt" class="task-prompt">
+      <span class="task-prompt-idle">← Select a task or click 🎲 to begin</span>
+    </div>
+  </div>
+
+  <!-- ── Predefined Test Cases ── -->
+  <div id="testCasePanel">
+    <div class="testcase-header">
+      <span class="testcase-eyebrow">🧪 TEST CASES</span>
+      <div class="testcase-controls">
+        <select id="testCaseSelect" onchange="previewTestCase(this.value)">
+          <option value="">— Select a predefined test case —</option>
+          <optgroup label="House">
+            <option value="house_canonical">House 01 — Canonical</option>
+            <option value="house_decorated">House 02 — Door + Window</option>
+            <option value="house_incomplete">House 05 — Incomplete</option>
+            <option value="house_trapezoid_roof">House 06 — Trapezoid Roof (rectangular body)</option>
+            <option value="house_trapezoid_roof_square">House 07 — Trapezoid Roof (square body)</option>
+            <option value="house_roof_only">House 08 — Roof Only</option>
+            <option value="house_chimney_only">House 09 — Canonical + Chimney</option>
+          </optgroup>
+          <optgroup label="Tree">
+            <option value="tree_basic">Tree 01 — Basic</option>
+            <option value="tree_decorated">Tree 02 — Decorated</option>
+            <option value="tree_wrong">Tree 03 — Incorrect</option>
+            <option value="tree_circular_canopy">Tree 04 — Circular Canopy</option>
+            <option value="tree_canopy_only">Tree 05 — Canopy Only</option>
+            <option value="tree_trunk_only">Tree 06 — Trunk Only</option>
+          </optgroup>
+          <optgroup label="Square">
+            <option value="square_yellow_incomplete">Square 01 — Incomplete</option>
+            <option value="square_yellow_complete">Square 02 — Complete</option>
+            <option value="square_yellow_small_offcenter">Square 03 — Small, Off-center</option>
+            <option value="square_yellow_outline">Square 04 — Outline Only</option>
+            <option value="square_yellow_open_three_sides">Square 05 — Open (3 sides)</option>
+            <option value="square_yellow_rotated_30">Square 06 — Rotated 30°</option>
+            <option value="square_yellow_wrong_shape">Square 07 — Wrong Shape (rectangle)</option>
+          </optgroup>
+          <optgroup label="Rectangle">
+            <option value="rectangle_green_incomplete">Rectangle 01 — Incomplete</option>
+            <option value="rectangle_green_complete">Rectangle 02 — Complete</option>
+            <option value="rectangle_green_2to1">Rectangle 03 — 2:1 Landscape</option>
+            <option value="rectangle_green_portrait">Rectangle 04 — Portrait</option>
+            <option value="rectangle_green_outline">Rectangle 05 — Outline Only</option>
+            <option value="rectangle_green_open_three_sides">Rectangle 06 — Open (3 sides)</option>
+            <option value="rectangle_green_wrong_shape">Rectangle 07 — Wrong Shape (square)</option>
+            <option value="rectangle_green_near_square">Rectangle 08 — Near-Square (ratio 1.10)</option>
+            <option value="rectangle_green_rotated_30">Rectangle 09 — Rotated 30° (diagnostic)</option>
+          </optgroup>
+        </select>
+        <button class="testcase-btn" onclick="loadSelectedTestCase()">Load</button>
+        <button class="testcase-btn primary" id="testRunGradeBtn" onclick="loadRunAndGradeSelected()">▶ Load + Grade</button>
+      </div>
+    </div>
+    <div id="testCaseMeta" class="testcase-meta">
+      Select a predefined program to load it into Blockly without dragging blocks manually.
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="btn btn-run"    onclick="runCode()">▶ Run</button>
+    <button class="btn btn-clear"  onclick="resetTurtle()">✕ Reset</button>
+    <button class="btn btn-export" onclick="exportImage()">↓ PNG</button>
+    <button class="btn btn-check"  id="checkBtn" onclick="checkDraft()" disabled title="Get descriptive feedback on your current drawing — as many times as you like. No grade, no creativity score.">🔍 Check</button>
+    <button class="btn btn-grade"  id="submitFinalBtn" onclick="submitFinal()" disabled title="Submit this as your final answer for correctness grading.">✅ Submit Final</button>
+  </div>
+
+  <div class="speed-row">
+    <label>Speed</label>
+    <input type="range" id="speedSlider" min="1" max="20" value="8" oninput="updateSpeed(this.value)">
+    <span id="speedVal">8</span>
+  </div>
+
+  <div class="canvas-wrap">
+    <canvas id="canvas" width="520" height="400"></canvas>
+  </div>
+
+  <!-- ── Grading Result ── -->
+  <div id="gradePanel" class="grade-panel hidden">
+    <div class="grade-header">
+      <span class="grade-eyebrow">🎓 GRADING RESULTS</span>
+      <button class="grade-close" onclick="closeGradePanel()">✕</button>
+    </div>
+    <div id="gradeContent"></div>
+  </div>
+
+  <!-- ── Code Viewer ── -->
+  <div id="codePanel">
+    <div class="code-header" onclick="toggleCodePanel()">
+      <div class="code-header-left">
+        <div class="code-live-dot"></div>
+        <span class="code-label">Blockly → JavaScript</span>
+      </div>
+      <div class="code-header-right">
+        <button class="code-btn" id="copyBtn" onclick="copyCode(event)">Copy</button>
+        <span class="code-toggle-icon">▲</span>
+      </div>
+    </div>
+    <div id="codeScroll">
+      <pre id="codeOutput"><span class="code-empty">// Drag blocks into the workspace to see generated code...</span></pre>
+    </div>
+  </div>
+</div>
+
+<!-- ── Toolbox XML ── -->
+<xml id="toolbox" style="display:none">
+
+  <category name="Motion" colour="210">
+    <block type="t_forward">
+      <value name="DIST"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
+    </block>
+    <block type="t_backward">
+      <value name="DIST"><shadow type="math_number"><field name="NUM">100</field></shadow></value>
+    </block>
+    <block type="t_right">
+      <value name="ANGLE"><shadow type="math_number"><field name="NUM">90</field></shadow></value>
+    </block>
+    <block type="t_left">
+      <value name="ANGLE"><shadow type="math_number"><field name="NUM">90</field></shadow></value>
+    </block>
+    <block type="t_setpos">
+      <value name="X"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+      <value name="Y"><shadow type="math_number"><field name="NUM">0</field></shadow></value>
+    </block>
+    <block type="t_circle">
+      <value name="RADIUS"><shadow type="math_number"><field name="NUM">60</field></shadow></value>
+    </block>
+  </category>
+
+  <category name="Pen" colour="65">
+    <block type="t_pendown"></block>
+    <block type="t_penup"></block>
+    <block type="t_pensize">
+      <value name="SIZE"><shadow type="math_number"><field name="NUM">2</field></shadow></value>
+    </block>
+    <block type="t_pencolor"></block>
+    <block type="t_reset"></block>
+  </category>
+
+  <category name="Fill" colour="20">
+    <block type="t_fillcolor"></block>
+    <block type="t_begin_fill"></block>
+    <block type="t_end_fill"></block>
+  </category>
+
+  <category name="Turtle" colour="290">
+    <block type="t_shape_turtle"></block>
+    <block type="t_shape_circle"></block>
+    <block type="t_stamp"></block>
+  </category>
+
+  <category name="Loops" colour="120">
+    <block type="controls_repeat_ext">
+      <value name="TIMES"><shadow type="math_number"><field name="NUM">4</field></shadow></value>
+    </block>
+  </category>
+  <!--
+  <category name="Text" colour="160">
+    <block type="t_write">
+      <value name="TEXT"><shadow type="text"><field name="TEXT">Hello!</field></shadow></value>
+      <value name="SIZE"><shadow type="math_number"><field name="NUM">16</field></shadow></value>
+    </block>
+  </category>
+  <category name="Math" colour="230">
+    <block type="math_number"><field name="NUM">0</field></block>
+    <block type="math_arithmetic"></block>
+  </category>
+
+  <category name="Text (value)" colour="160">
+    <block type="text"><field name="TEXT">Hello</field></block>
+  </category>
+  -->
+</xml>
+
+<script>
+// ════════════════════════════════════════════════
+//  Blockly workspace
+// ════════════════════════════════════════════════
+const workspace = Blockly.inject('blocklyDiv', {
+  toolbox: document.getElementById('toolbox'),
+  scrollbars: true,
+  trashcan: true,
+  theme: Blockly.Theme.defineTheme('dark', {
+    base: Blockly.Themes.Classic,
+    componentStyles: {
+      workspaceBackgroundColour: '#181c25',
+      toolboxBackgroundColour: '#0f1117',
+      toolboxForegroundColour: '#e2e8f0',
+      flyoutBackgroundColour: '#181c25',
+      flyoutForegroundColour: '#e2e8f0',
+      flyoutOpacity: 1,
+      scrollbarColour: '#2a2f3d',
+      insertionMarkerColour: '#fff',
+      markerColour: '#fff',
+      cursorColour: '#d0d0ff',
+    }
+  })
+});
+
+// ════════════════════════════════════════════════
+//  Canvas & Turtle state
+// ════════════════════════════════════════════════
+const canvas = document.getElementById('canvas');
+const ctx    = canvas.getContext('2d');
+const CX = canvas.width  / 2;
+const CY = canvas.height / 2;
+
+let turtle = {
+  x: 0, y: 0,
+  angle: 90,      // degrees, 90 = facing up (Python turtle default)
+  penDown: true,
+  penColor: '#000000',
+  fillColor: '#000000',
+  penSize: 2,
+  filling: false,
+  fillPath: [],
+  visible: true,
+  shapeType: 'turtle',  // 'turtle' | 'circle'
+  speed: 8,
+};
+
+let animQueue = [];
+let animRunning = false;
+let stepDelay = () => Math.max(5, 200 - turtle.speed * 18);
+
+function updateSpeed(v) {
+  turtle.speed = parseInt(v);
+  document.getElementById('speedVal').textContent = v;
+}
+
+// Convert turtle coords (origin=center, y-up) to canvas coords
+function toCanvas(x, y) {
+  return { cx: CX + x, cy: CY - y };
+}
+
+function drawBackground() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // subtle grid
+  ctx.strokeStyle = '#f0f0f0';
+  ctx.lineWidth = 0.5;
+  for (let gx = 0; gx <= canvas.width; gx += 40) {
+    ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, canvas.height); ctx.stroke();
+  }
+  for (let gy = 0; gy <= canvas.height; gy += 40) {
+    ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy); ctx.stroke();
+  }
+  // axes
+  ctx.strokeStyle = '#e8e8e8';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(CX, 0); ctx.lineTo(CX, canvas.height); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, CY); ctx.lineTo(canvas.width, CY); ctx.stroke();
+}
+
+// ────── Turtle icon ──────
+function drawTurtleIcon(x, y, angleDeg, shape) {
+  const { cx, cy } = toCanvas(x, y);
+  const rad = (angleDeg) * Math.PI / 180;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-rad + Math.PI/2);
+
+  if (shape === 'circle') {
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#00e5a0';
+    ctx.fill();
+    ctx.strokeStyle = '#009966';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  } else {
+    // Simple turtle shape
+    ctx.fillStyle = '#00e5a0';
+    ctx.strokeStyle = '#009966';
+    ctx.lineWidth = 1.2;
+    // Body
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 8, 11, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // Head
+    ctx.beginPath();
+    ctx.arc(0, -13, 5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // Legs
+    [[-9,-6],[-9,4],[9,-6],[9,4]].forEach(([lx,ly]) => {
+      ctx.beginPath();
+      ctx.arc(lx, ly, 3.5, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    });
+    // Tail
+    ctx.beginPath();
+    ctx.arc(0, 13, 3, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// ────── Main render: redraw everything from a "log" ──────
+// We store drawing commands and replay them
+let drawLog = []; // [{type, ...}]
+
+function renderAll() {
+  drawBackground();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  let t = { x:0, y:0, penDown:true, penColor:'#000000', fillColor:'#000000',
+             penSize:2, filling:false, fillPts:[], shapeType:'turtle' };
+
+  for (const cmd of drawLog) {
+    switch (cmd.type) {
+      case 'move': {
+        const { cx: x0, cy: y0 } = toCanvas(t.x, t.y);
+        const { cx: x1, cy: y1 } = toCanvas(cmd.x, cmd.y);
+        if (t.penDown) {
+          ctx.beginPath();
+          ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+          ctx.strokeStyle = t.penColor;
+          ctx.lineWidth   = t.penSize;
+          ctx.stroke();
+        }
+        if (t.filling) t.fillPts.push({x: cmd.x, y: cmd.y});
+        t.x = cmd.x; t.y = cmd.y;
+        break;
+      }
+      case 'pendown':   t.penDown = true;  break;
+      case 'penup':     t.penDown = false; break;
+      case 'pencolor':  t.penColor = cmd.color; break;
+      case 'fillcolor': t.fillColor = cmd.color; break;
+      case 'pensize':   t.penSize = cmd.size; break;
+      case 'begin_fill':
+        t.filling = true;
+        t.fillPts = [{x: t.x, y: t.y}];
+        break;
+      case 'end_fill':
+        if (t.fillPts.length > 2) {
+          ctx.beginPath();
+          t.fillPts.forEach((p, i) => {
+            const {cx, cy} = toCanvas(p.x, p.y);
+            i === 0 ? ctx.moveTo(cx, cy) : ctx.lineTo(cx, cy);
+          });
+          ctx.closePath();
+          ctx.fillStyle = t.fillColor;
+          ctx.fill();
+        }
+        t.filling = false; t.fillPts = [];
+        break;
+      case 'stamp':
+        drawTurtleIcon(t.x, t.y, cmd.angle, t.shapeType);
+        break;
+      case 'write': {
+        const {cx, cy} = toCanvas(t.x, t.y);
+        ctx.font = `${cmd.size}px JetBrains Mono, monospace`;
+        ctx.fillStyle = t.penColor;
+        ctx.fillText(cmd.text, cx, cy);
+        break;
+      }
+      case 'shape':
+        t.shapeType = cmd.shape;
+        break;
+    }
+  }
+
+  // Draw turtle icon last
+  if (turtle.visible) {
+    drawTurtleIcon(turtle.x, turtle.y, turtle.angle, turtle.shapeType);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  Turtle API used by generated code
+// ════════════════════════════════════════════════
+function _moveTurtle(dist) {
+  const rad = turtle.angle * Math.PI / 180;
+  const nx  = turtle.x + dist * Math.cos(rad);
+  const ny  = turtle.y + dist * Math.sin(rad);
+  drawLog.push({ type: 'move', x: nx, y: ny });
+  turtle.x = nx; turtle.y = ny;
+}
+
+function _queue(fn) { animQueue.push(fn); }
+
+function T_forward(dist)   { _queue(() => { _moveTurtle(dist); }); }
+function T_backward(dist)  { _queue(() => { _moveTurtle(-dist); }); }
+function T_right(angle)    { _queue(() => { turtle.angle -= angle; }); }
+function T_left(angle)     { _queue(() => { turtle.angle += angle; }); }
+
+function T_pendown()  { _queue(() => { turtle.penDown = true;  drawLog.push({type:'pendown'}); }); }
+function T_penup()    { _queue(() => { turtle.penDown = false; drawLog.push({type:'penup'}); }); }
+
+function T_pencolor(c)  { _queue(() => { turtle.penColor  = c; drawLog.push({type:'pencolor',  color:c}); }); }
+function T_fillcolor(c) { _queue(() => { turtle.fillColor = c; drawLog.push({type:'fillcolor', color:c}); }); }
+function T_pensize(s)   { _queue(() => { turtle.penSize   = s; drawLog.push({type:'pensize',   size:s}); }); }
+
+function T_begin_fill() { _queue(() => { turtle.filling = true;  drawLog.push({type:'begin_fill'}); }); }
+function T_end_fill()   { _queue(() => { turtle.filling = false; drawLog.push({type:'end_fill'}); }); }
+
+function T_circle(radius) {
+  // Approximate circle with 36 segments
+  _queue(() => {
+    const steps = 36;
+    const stepAngle = 360 / steps;
+    const stepDist  = 2 * Math.PI * Math.abs(radius) / steps;
+    for (let i = 0; i < steps; i++) {
+      _moveTurtle(stepDist);
+      turtle.angle += (radius >= 0 ? stepAngle : -stepAngle);
+    }
+  });
+}
+
+function T_setposition(x, y) {
+  _queue(() => {
+    drawLog.push({ type: 'move', x, y });
+    turtle.x = x; turtle.y = y;
+  });
+}
+
+function T_reset() {
+  _queue(() => {
+    turtle = { x:0, y:0, angle:90, penDown:true,
+               penColor:'#000000', fillColor:'#000000',
+               penSize:2, filling:false, fillPath:[],
+               visible:true, shapeType: turtle.shapeType, speed: turtle.speed };
+    drawLog = [];
+  });
+}
+
+function T_shape(s)  { _queue(() => { turtle.shapeType = s; drawLog.push({type:'shape', shape:s}); }); }
+function T_stamp()   { _queue(() => { drawLog.push({type:'stamp', angle: turtle.angle}); }); }
+function T_write(text, size) { _queue(() => { drawLog.push({type:'write', text, size}); }); }
+
+// ════════════════════════════════════════════════
+//  Animation loop
+// ════════════════════════════════════════════════
+function runAnimQueue() {
+  if (animQueue.length === 0) { animRunning = false; renderAll(); return; }
+  animRunning = true;
+  const fn = animQueue.shift();
+  fn();
+  renderAll();
+  setTimeout(runAnimQueue, stepDelay());
+}
+
+// ════════════════════════════════════════════════
+//  Utility buttons
+// ════════════════════════════════════════════════
+function resetTurtle() {
+  animQueue = [];
+  animRunning = false;
+  turtle = { x:0, y:0, angle:90, penDown:true,
+             penColor:'#000000', fillColor:'#000000',
+             penSize:2, filling:false, fillPath:[],
+             visible:true, shapeType:'turtle', speed: turtle.speed };
+  drawLog = [];
+  drawBackground();
+  drawTurtleIcon(0, 0, 90, 'turtle');
+}
+
+function exportImage() {
+  const tmp = document.createElement('canvas');
+  tmp.width = canvas.width; tmp.height = canvas.height;
+  const tc = tmp.getContext('2d');
+  tc.fillStyle = 'white'; tc.fillRect(0,0,tmp.width,tmp.height);
+  tc.drawImage(canvas, 0, 0);
+  const a = document.createElement('a');
+  a.download = 'turtle-drawing.png';
+  a.href = tmp.toDataURL('image/png');
+  a.click();
+}
+
+function runCode() {
+  animQueue = [];
+  animRunning = false;
+  turtle = { x:0, y:0, angle:90, penDown:true,
+             penColor:'#000000', fillColor:'#000000',
+             penSize:2, filling:false, fillPath:[],
+             visible:true, shapeType:'turtle', speed: turtle.speed };
+  drawLog = [];
+
+  try {
+    const code = Blockly.JavaScript.workspaceToCode(workspace);
+    eval(code);
+    runAnimQueue();
+  } catch(e) {
+    console.error(e); alert('Error: ' + e.message);
+  }
+}
+
+// ════════════════════════════════════════════════
+//  Block Definitions
+// ════════════════════════════════════════════════
+
+// ── forward ──
+Blockly.Blocks['t_forward'] = {
+  init() {
+    this.appendValueInput('DIST').setCheck('Number').appendField('forward');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Move turtle forward by distance');
+  }
+};
+Blockly.JavaScript['t_forward'] = b => `T_forward(${Blockly.JavaScript.valueToCode(b,'DIST',Blockly.JavaScript.ORDER_NONE)||100});\n`;
+
+// ── backward ──
+Blockly.Blocks['t_backward'] = {
+  init() {
+    this.appendValueInput('DIST').setCheck('Number').appendField('backward');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Move turtle backward');
+  }
+};
+Blockly.JavaScript['t_backward'] = b => `T_backward(${Blockly.JavaScript.valueToCode(b,'DIST',Blockly.JavaScript.ORDER_NONE)||100});\n`;
+
+// ── right ──
+Blockly.Blocks['t_right'] = {
+  init() {
+    this.appendValueInput('ANGLE').setCheck('Number').appendField('right');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Turn right by angle (degrees)');
+  }
+};
+Blockly.JavaScript['t_right'] = b => `T_right(${Blockly.JavaScript.valueToCode(b,'ANGLE',Blockly.JavaScript.ORDER_NONE)||90});\n`;
+
+// ── left ──
+Blockly.Blocks['t_left'] = {
+  init() {
+    this.appendValueInput('ANGLE').setCheck('Number').appendField('left');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Turn left by angle (degrees)');
+  }
+};
+Blockly.JavaScript['t_left'] = b => `T_left(${Blockly.JavaScript.valueToCode(b,'ANGLE',Blockly.JavaScript.ORDER_NONE)||90});\n`;
+
+// ── setposition ──
+Blockly.Blocks['t_setpos'] = {
+  init() {
+    this.appendDummyInput().appendField('setposition');
+    this.appendValueInput('X').setCheck('Number').appendField('x:');
+    this.appendValueInput('Y').setCheck('Number').appendField('y:');
+    this.setInputsInline(true);
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Teleport to (x, y), origin = center');
+  }
+};
+Blockly.JavaScript['t_setpos'] = b => {
+  const x = Blockly.JavaScript.valueToCode(b,'X',Blockly.JavaScript.ORDER_NONE)||0;
+  const y = Blockly.JavaScript.valueToCode(b,'Y',Blockly.JavaScript.ORDER_NONE)||0;
+  return `T_setposition(${x},${y});\n`;
+};
+
+// ── circle ──
+Blockly.Blocks['t_circle'] = {
+  init() {
+    this.appendValueInput('RADIUS').setCheck('Number').appendField('circle  radius:');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(210);
+    this.setTooltip('Draw a circle. Negative radius = clockwise.');
+  }
+};
+Blockly.JavaScript['t_circle'] = b => `T_circle(${Blockly.JavaScript.valueToCode(b,'RADIUS',Blockly.JavaScript.ORDER_NONE)||60});\n`;
+
+// ── pendown ──
+Blockly.Blocks['t_pendown'] = {
+  init() { this.appendDummyInput().appendField('pendown()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(65); }
+};
+Blockly.JavaScript['t_pendown'] = () => `T_pendown();\n`;
+
+// ── penup ──
+Blockly.Blocks['t_penup'] = {
+  init() { this.appendDummyInput().appendField('penup()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(65); }
+};
+Blockly.JavaScript['t_penup'] = () => `T_penup();\n`;
+
+// ── pensize ──
+Blockly.Blocks['t_pensize'] = {
+  init() {
+    this.appendValueInput('SIZE').setCheck('Number').appendField('pensize');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(65);
+    this.setTooltip('Set pen stroke width');
+  }
+};
+Blockly.JavaScript['t_pensize'] = b => `T_pensize(${Blockly.JavaScript.valueToCode(b,'SIZE',Blockly.JavaScript.ORDER_NONE)||2});\n`;
+
+// ── pencolor ──
+Blockly.Blocks['t_pencolor'] = {
+  init() {
+    this.appendDummyInput().appendField('pencolor').appendField(new Blockly.FieldColour('#000000'),'COLOR');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(65);
+  }
+};
+Blockly.JavaScript['t_pencolor'] = b => `T_pencolor('${b.getFieldValue('COLOR')}');\n`;
+
+// ── fillcolor ──
+Blockly.Blocks['t_fillcolor'] = {
+  init() {
+    this.appendDummyInput().appendField('fillcolor').appendField(new Blockly.FieldColour('#ffff00'),'COLOR');
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(20);
+  }
+};
+Blockly.JavaScript['t_fillcolor'] = b => `T_fillcolor('${b.getFieldValue('COLOR')}');\n`;
+
+// ── begin_fill ──
+Blockly.Blocks['t_begin_fill'] = {
+  init() { this.appendDummyInput().appendField('begin_fill()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(20); }
+};
+Blockly.JavaScript['t_begin_fill'] = () => `T_begin_fill();\n`;
+
+// ── end_fill ──
+Blockly.Blocks['t_end_fill'] = {
+  init() { this.appendDummyInput().appendField('end_fill()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(20); }
+};
+Blockly.JavaScript['t_end_fill'] = () => `T_end_fill();\n`;
+
+// ── reset ──
+Blockly.Blocks['t_reset'] = {
+  init() { this.appendDummyInput().appendField('reset()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(65); }
+};
+Blockly.JavaScript['t_reset'] = () => `T_reset();\n`;
+
+// ── shape turtle ──
+Blockly.Blocks['t_shape_turtle'] = {
+  init() { this.appendDummyInput().appendField('shape("turtle")'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(290); }
+};
+Blockly.JavaScript['t_shape_turtle'] = () => `T_shape('turtle');\n`;
+
+// ── shape circle ──
+Blockly.Blocks['t_shape_circle'] = {
+  init() { this.appendDummyInput().appendField('shape("circle")'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(290); }
+};
+Blockly.JavaScript['t_shape_circle'] = () => `T_shape('circle');\n`;
+
+// ── stamp ──
+Blockly.Blocks['t_stamp'] = {
+  init() { this.appendDummyInput().appendField('stamp()'); this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(290); }
+};
+Blockly.JavaScript['t_stamp'] = () => `T_stamp();\n`;
+
+// ── write ──
+Blockly.Blocks['t_write'] = {
+  init() {
+    this.appendValueInput('TEXT').setCheck('String').appendField('write');
+    this.appendValueInput('SIZE').setCheck('Number').appendField('size:');
+    this.setInputsInline(true);
+    this.setPreviousStatement(true); this.setNextStatement(true); this.setColour(160);
+    this.setTooltip('Write text at current turtle position');
+  }
+};
+Blockly.JavaScript['t_write'] = b => {
+  const text = Blockly.JavaScript.valueToCode(b,'TEXT',Blockly.JavaScript.ORDER_NONE)||'"Hello"';
+  const size = Blockly.JavaScript.valueToCode(b,'SIZE',Blockly.JavaScript.ORDER_NONE)||16;
+  return `T_write(${text},${size});\n`;
+};
+
+// ════════════════════════════════════════════════
+//  Code Viewer — Blockly → JavaScript
+// ════════════════════════════════════════════════
+
+let codePanelOpen = true;
+
+function toggleCodePanel() {
+  const panel = document.getElementById('codePanel');
+  codePanelOpen = !codePanelOpen;
+  panel.classList.toggle('collapsed', !codePanelOpen);
+}
+
+// Minimal syntax highlighter for the generated turtle code
+function highlight(code) {
+  if (!code || !code.trim()) {
+    return '<span class="code-empty">// Workspace is empty — drag blocks in to get started...</span>';
+  }
+
+  // Escape HTML first
+  const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+  // Tokenise line by line for readability
+  const KEYWORDS = /\b(var|let|const|function|if|else|for|while|return|new|true|false|null|undefined)\b/g;
+  const TURTLE_FN = /\b(T_forward|T_backward|T_left|T_right|T_pendown|T_penup|T_pencolor|T_fillcolor|T_pensize|T_begin_fill|T_end_fill|T_circle|T_setposition|T_reset|T_shape|T_stamp|T_write)\b/g;
+  const NUMBERS  = /\b(\d+(\.\d+)?)\b/g;
+  const STRINGS  = /('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/g;
+  const COMMENTS = /(\/\/[^\n]*)/g;
+  const PUNCTS   = /([(){}[\];,.])/g;
+
+  return code.split('\n').map(line => {
+    // Comments win over everything — handle separately
+    const cmtIdx = line.indexOf('//');
+    let codePart = cmtIdx >= 0 ? line.slice(0, cmtIdx) : line;
+    let cmtPart  = cmtIdx >= 0 ? line.slice(cmtIdx)    : '';
+
+    // Build a token map to avoid overlapping replacements
+    // Strategy: replace with placeholders, then restore
+    let out = esc(codePart);
+
+    // Order matters: strings → functions → keywords → numbers → punctuation
+    const placeholders = [];
+    const ph = (html) => { const id = `\x00${placeholders.length}\x00`; placeholders.push(html); return id; };
+
+    // Strings (on escaped text — look for &#39; or &quot; pattern… easier on raw)
+    // Re-do on raw then escape per token
+    const tokenise = (raw) => {
+      let result = '';
+      let i = 0;
+      while (i < raw.length) {
+        // String literal
+        if (raw[i] === "'" || raw[i] === '"') {
+          const q = raw[i]; let j = i+1;
+          while (j < raw.length && raw[j] !== q) { if (raw[j]==='\\') j++; j++; }
+          result += ph(`<span class="tok-str">${esc(raw.slice(i, j+1))}</span>`);
+          i = j+1; continue;
+        }
+        // Number
+        const nm = raw.slice(i).match(/^\d+(\.\d+)?/);
+        if (nm && (i===0 || !/\w/.test(raw[i-1]))) {
+          result += ph(`<span class="tok-num">${nm[0]}</span>`);
+          i += nm[0].length; continue;
+        }
+        // Word — check keyword or turtle fn
+        const wd = raw.slice(i).match(/^[A-Za-z_]\w*/);
+        if (wd) {
+          const w = wd[0];
+          if (/^(var|let|const|function|if|else|for|while|return|new|true|false|null|undefined)$/.test(w)) {
+            result += ph(`<span class="tok-kw">${esc(w)}</span>`);
+          } else if (/^T_/.test(w)) {
+            result += ph(`<span class="tok-fn">${esc(w)}</span>`);
+          } else {
+            result += ph(`<span class="tok-plain">${esc(w)}</span>`);
+          }
+          i += w.length; continue;
+        }
+        // Punctuation
+        if (/[(){}[\];,.]/.test(raw[i])) {
+          result += ph(`<span class="tok-pun">${esc(raw[i])}</span>`);
+          i++; continue;
+        }
+        result += esc(raw[i]); i++;
+      }
+      // Restore placeholders
+      placeholders.forEach((html, idx) => { result = result.replace(`\x00${idx}\x00`, html); });
+      return result;
+    };
+
+    const highlighted = tokenise(codePart);
+    const cmtHtml = cmtPart ? `<span class="tok-cmt">${esc(cmtPart)}</span>` : '';
+    return highlighted + cmtHtml;
+  }).join('\n');
+}
+
+function updateCodeViewer() {
+  const pre = document.getElementById('codeOutput');
+  try {
+    const raw = Blockly.JavaScript.workspaceToCode(workspace);
+    pre.innerHTML = highlight(raw);
+  } catch(e) {
+    pre.innerHTML = `<span class="tok-cmt">// Error generating code: ${e.message}</span>`;
+  }
+}
+
+async function copyCode(e) {
+  e.stopPropagation(); // Don't toggle panel
+  const btn = document.getElementById('copyBtn');
+  try {
+    const raw = Blockly.JavaScript.workspaceToCode(workspace);
+    await navigator.clipboard.writeText(raw || '');
+    btn.textContent = 'Copied!';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('copied'); }, 1500);
+  } catch(err) {
+    btn.textContent = 'Error';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  }
+}
+
+// Listen to workspace changes — debounced for performance
+let codeUpdateTimer = null;
+function scheduleCodeUpdate() {
+  clearTimeout(codeUpdateTimer);
+  codeUpdateTimer = setTimeout(updateCodeViewer, 80);
+}
+
+// ════════════════════════════════════════════════
+//  Task Database
+// ════════════════════════════════════════════════
+
+const TASKS = {
+  square_yellow: {
+    prompt: 'Draw a yellow square',
+    requirements: ['a square'],
+    tags: ['basic geometry', 'colors'],
+    passMark: 70,
+  },
+  circle_red: {
+    prompt: 'Draw a red circle',
+    requirements: ['a circle'],
+    tags: ['basic geometry', 'colors'],
+    passMark: 70,
+  },
+  triangle_blue: {
+    prompt: 'Draw a blue triangle',
+    requirements: ['a triangle'],
+    tags: ['basic geometry', 'colors'],
+    passMark: 70,
+  },
+  star_orange: {
+    prompt: 'Draw an orange star',
+    requirements: ['a star'],
+    tags: ['complex shape', 'colors'],
+    passMark: 65,
+  },
+  rectangle_green: {
+    prompt: 'Draw a green rectangle',
+    requirements: ['a rectangle'],
+    tags: ['basic geometry', 'colors'],
+    passMark: 70,
+  },
+  house: {
+    prompt: 'Draw a house (house body + triangular roof)',
+    requirements: ['a rectangular house body', 'a triangular roof'],
+    optionalFeatures: ['door or window', 'chimney'],
+    tags: ['composite shape', 'creativity'],
+    passMark: 55,
+  },
+  tree: {
+    prompt: 'Draw a tree (trunk + canopy)',
+    requirements: ['a tree trunk', 'a tree canopy'],
+    optionalFeatures: ['decorative elements'],
+    tags: ['composite shape', 'creativity'],
+    passMark: 55,
+  },
+  sun: {
+    prompt: 'Draw a sun (circle + rays)',
+    requirements: ['a circular sun', 'sun rays'],
+    optionalFeatures: ['clouds or sky elements', 'landscape elements', 'decorative details'],
+    tags: ['composite shape', 'creativity'],
+    passMark: 55,
+  },
+};
+
+let currentTask = null;
+let lastGradeResult = null;
+let currentSessionId = null;
+let currentDraftIndex = 0;
+
+function newSessionId() {
+  return 'sess-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+}
+
+// ════════════════════════════════════════════════
+//  Draft sequences (qualitative case study, Sections 3.3.3 and 4.8)
+// ════════════════════════════════════════════════
+// Orders eleven TEST_CASES entries into four sequences, from least to most
+// complete. runDraftSequence() selects the task once and then loads,
+// renders and submits each stage in draft mode, so all stages share one
+// session with increasing draft indices, as a student's repeated "Check"
+// requests would be logged (Section 3.2). Not used for accuracy figures. Each
+// stage's groundTruth already lives on its TEST_CASES entry -- this object
+// only fixes stage order and grouping, it holds no data of its own.
+const DRAFT_SEQUENCES = {
+  house: ['house_incomplete', 'house_canonical', 'house_chimney_only', 'house_decorated'],
+  tree: ['tree_wrong', 'tree_basic', 'tree_decorated'],
+  square_yellow: ['square_yellow_incomplete', 'square_yellow_complete'],
+  rectangle_green: ['rectangle_green_incomplete', 'rectangle_green_complete'],
+};
+// Runs one DRAFT_SEQUENCES entry under ONE session (Section 3.3.3).
+// Backend must run with logging enabled (default, LOG_SUBMISSIONS != 0).
+async function runDraftSequence(taskKey) {
+  const ids = DRAFT_SEQUENCES[taskKey];
+  if (!ids) throw new Error('No draft sequence for ' + taskKey);
+  document.getElementById('taskSelect').value = taskKey;
+  setTask(taskKey);                     // one new session for the whole sequence
+  const out = [];
+  for (const id of ids) {
+    loadCommandProgram(TEST_CASES[id].commands);   // does NOT reset the session
+    await runCodeForTestCase();
+    const r = await checkDraft();                  // draftIndex 0, 1, 2, ...
+    out.push({ case: id, sessionId: currentSessionId, draftIndex: currentDraftIndex - 1,
+               recognizedAs: r?.recognizedAs, seen: (r?.seen || []).join(' | '),
+               missing: (r?.missing || []).join(' | ') });
+  }
+  console.table(out);
+  return out;
+}
+// Console: for (const t of Object.keys(DRAFT_SEQUENCES)) await runDraftSequence(t);
+
+// ════════════════════════════════════════════════
+//  Predefined Test Cases
+// ════════════════════════════════════════════════
+// These cases are intentionally small and deterministic. They populate the
+// real Blockly workspace, so the complete pipeline remains:
+// Blockly → generated JavaScript → Canvas → /analyze → grading.
+//
+// `groundTruth` records, for every requirement and optional caption defined
+// for the task in the backend's TASKS dict, whether the generating script
+// actually placed that element in the drawing (true/false), known exactly
+// by construction, using the labelling conventions of Section 3.4.2. The
+// 29 cases are not used for representative accuracy figures (RQ1a/RQ1b use
+// the Pillow test split). They serve: the one-off final-mode sweep (raw
+// similarities next to groundTruth, Sections 4.5 and 4.7), the evaluation
+// of the geometric override for the 16 square/rectangle cases (Sections
+// 3.5.3 and 4.6), and the draft sequences of the case study (Section 4.8).
+// `expected` is a short, non-scored description of what a human would see
+// (used only for the UI meta panel) — it deliberately avoids "novelty"
+// language, since the current design does not score novelty at all.
+const TEST_CASES = {
+  house_canonical: {
+    task: 'house',
+    label: 'House 01 — Canonical',
+    expected: 'Correct — minimal (body + roof only)',
+    description: 'Minimal house satisfying the rectangular house body + triangular roof requirements.',
+    commands: houseProgram({}),
+    groundTruth: {
+      requirements: { 'a rectangular house body': true, 'a triangular roof': true },
+      optional: { 'a door or window': false, 'a chimney': false}
+    }
+  },
+  house_trapezoid_roof: {
+  task: 'house',
+  label: 'House 06 — Trapezoid Roof (rectangular body)',
+  expected: 'Correct — rectangular body + flat-topped roof',
+  description: 'Rectangular house body with trapezoid roof',
+  commands: houseTrapezoidRoofProgram({ square: false }),
+  groundTruth: {
+    requirements: { 'a rectangular house body': true, 'a triangular roof': true },
+    optional: { 'a door or window': false, 'a chimney': false}
+  }
+},
+house_trapezoid_roof_square: {
+  task: 'house',
+  label: 'House 07 — Trapezoid Roof (square body)',
+  expected: 'Correct — square body + flat-topped roof',
+  description: 'Square house body with an isosceles-trapezoid roof.',
+  commands: houseTrapezoidRoofProgram({ square: true }),
+  groundTruth: {
+    requirements: { 'a rectangular house body': true, 'a triangular roof': true },
+    optional: { 'a door or window': false, 'a chimney': false}
+  }
+},
+house_chimney_only: {
+  task: 'house',
+  label: 'House 09 — Canonical + Chimney',
+  expected: 'Correct — minimal house plus chimney only',
+  description: 'Canonical body + roof plus a chimney on the right roof slope; the only difference to House 01 is the chimney.',
+  commands: houseChimneyOnlyProgram(),
+  groundTruth: {
+    requirements: { 'a rectangular house body': true, 'a triangular roof': true },
+    optional: { 'a door or window': false, 'a chimney': true}
+  }
+},
+house_roof_only: {
+  task: 'house',
+  label: 'House 08 — Roof Only',
+  expected: 'Incomplete — body missing',
+  description: 'Only the triangular roof is drawn; the rectangular body is missing. First case where "a rectangular house body" is False.',
+  commands: houseRoofOnlyProgram(),
+  groundTruth: {
+    requirements: { 'a rectangular house body': false, 'a triangular roof': true },
+    optional: { 'a door or window': false, 'a chimney': false}
+  }
+},
+  house_decorated: {
+    task: 'house',
+    label: 'House 02 — Door + Window',
+    expected: 'Correct — with door and window',
+    description: 'Correct house with the rectangular house body + triangular roof + additional architectural details.',
+    commands: houseProgram({ door: true, window: true }),
+    groundTruth: {
+      requirements: { 'a rectangular house body': true, 'a triangular roof': true },
+      optional: { 'a door or window': true, 'a chimney': false}
+    }
+  },
+  house_incomplete: {
+    task: 'house',
+    label: 'House 05 — Incomplete',
+    expected: 'Incomplete — roof missing',
+    description: 'Only the rectangular body is drawn; the roof is missing.',
+    commands: incompleteHouseProgram(),
+    groundTruth: {
+      requirements: { 'a rectangular house body': true, 'a triangular roof': false },
+      optional: { 'a door or window': false, 'a chimney': false}
+    }
+  },
+  tree_basic: {
+    task: 'tree',
+    label: 'Tree 01 — Basic',
+    expected: 'Correct — minimal (trunk + canopy only)',
+    description: 'Minimal rectangular trunk + a triangular canopy.',
+    commands: treeProgram({ decorated: false, wrong: false }),
+    groundTruth: {
+      requirements: { 'a tree trunk': true, 'a tree canopy': true },
+      optional: {'decorative elements': false }
+    }
+  },
+  tree_decorated: {
+    task: 'tree',
+    label: 'Tree 02 — Decorated',
+    expected: 'Correct — with additional details',
+    description: 'Basic tree with three small circles inside the canopy as decoration.',
+    commands: treeProgram({ decorated: true, wrong: false }),
+    groundTruth: {
+      requirements: { 'a tree trunk': true, 'a tree canopy': true },
+      optional: {'decorative elements': true }
+    }
+  },
+  tree_wrong: {
+    task: 'tree',
+    label: 'Tree 03 — Incorrect',
+    expected: 'Incorrect — wrong shape',
+    description: 'A simple circle is intentionally used instead of a tree.',
+    commands: treeProgram({ decorated: false, wrong: true }),
+    // Canopy = true by labelling convention 1 (Section 3.4.2): each element is
+    // judged on its own, so a lone circle counts as a canopy without a trunk.
+    groundTruth: {
+      requirements: { 'a tree trunk': false, 'a tree canopy': true },
+      optional: {'decorative elements': false }
+    }
+  },
+  tree_circular_canopy: {
+    task: 'tree',
+    label: 'Tree 04 — Circular Canopy',
+    expected: 'Correct — minimal (trunk + canopy only)',
+    description: 'Minimal rectangular trunk + a circle canopy.',
+    commands: treeCircularCanopyProgram(),
+    groundTruth: {
+      requirements: { 'a tree trunk': true, 'a tree canopy': true },
+      optional: { 'decorative elements': false }
+    }
+  },
+  tree_canopy_only: {
+    task: 'tree',
+    label: 'Tree 05 — Canopy Only',
+    expected: 'Incomplete — trunk missing',
+    description: 'Only the triangular canopy is drawn; the trunk is missing.',
+    commands: treeCanopyOnlyProgram(),
+    groundTruth: {
+      requirements: { 'a tree trunk': false, 'a tree canopy': true },
+      optional: {'decorative elements': false }
+    }
+  },
+  tree_trunk_only: {
+    task: 'tree',
+    label: 'Tree 06 — Trunk Only',
+    expected: 'Incomplete — canopy missing',
+    description: 'Only the (enlarged) trunk is drawn; the canopy is missing.',
+    commands: treeTrunkOnlyProgram(),
+    groundTruth: {
+      requirements: { 'a tree trunk': true, 'a tree canopy': false },
+      optional: {'decorative elements': false }
+    }
+  },
+
+  // ── Single-shape tasks ──────────────────────────────────────────────
+  // Each of the remaining single-shape tasks gets a 2-stage sequence
+  // (incomplete → complete), matching the coverage the composite tasks
+  // already had. "Incomplete" draws an open (unclosed) version of the
+  // shape's outline so the task's one requirement caption should score as
+  // not-yet-present; "complete" draws the closed, coloured, filled shape.
+  square_yellow_incomplete: {
+    task: 'square_yellow',
+    label: 'Square 01 — Incomplete',
+    expected: 'Incomplete — open shape',
+    description: 'Only two sides of the square are drawn; the outline is not closed.',
+    commands: squareProgram({ complete: false }),
+    groundTruth: { requirements: { 'a square': false }, optional: noOptional()}
+  },
+  square_yellow_complete: {
+    task: 'square_yellow',
+    label: 'Square 02 — Complete',
+    expected: 'Correct — closed, filled square',
+    description: 'Closed, yellow-filled square satisfying the task requirement.',
+    commands: squareProgram({ complete: true }),
+    groundTruth: { requirements: { 'a square': true }, optional: noOptional()}
+  },
+  rectangle_green_incomplete: {
+    task: 'rectangle_green',
+    label: 'Rectangle 01 — Incomplete',
+    expected: 'Incomplete — open shape',
+    description: 'Only two sides of the rectangle are drawn; the outline is not closed.',
+    commands: rectangleProgram({ complete: false }),
+    groundTruth: { requirements: { 'a rectangle': false }, optional: noOptional()}
+  },
+  rectangle_green_complete: {
+    task: 'rectangle_green',
+    label: 'Rectangle 02 — Complete',
+    expected: 'Correct — closed, filled rectangle',
+    description: 'Closed, green-filled rectangle satisfying the task requirement.',
+    commands: rectangleProgram({ complete: true }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional()}
+  },
+    // ── Square: extra cases ─────────────────────────────────────────────
+  square_yellow_small_offcenter: {
+    task: 'square_yellow',
+    label: 'Square 03 — Small, Off-center',
+    expected: 'Correct — small filled square away from the origin',
+    description: '70×70 filled square placed in the upper right of the canvas.',
+    commands: squareVariantProgram({ x: 60, y: 40, w: 70, h: 70 }),
+    groundTruth: { requirements: { 'a square': true }, optional: noOptional() }
+  },
+  square_yellow_outline: {
+    task: 'square_yellow',
+    label: 'Square 04 — Outline Only',
+    expected: 'Correct — closed square, no fill',
+    description: 'Closed 120×120 outline without fill; tests the topological closedness check.',
+    commands: squareVariantProgram({ x: -60, y: -60, w: 120, h: 120, fill: false }),
+    groundTruth: { requirements: { 'a square': true }, optional: noOptional() }
+  },
+  square_yellow_open_three_sides: {
+    task: 'square_yellow',
+    label: 'Square 05 — Open (3 sides)',
+    expected: 'Incomplete — one side missing',
+    description: 'Three sides of a 120×120 square; the outline is open (U shape).',
+    commands: squareVariantProgram({ x: -60, y: -60, w: 120, h: 120, sides: 3, fill: false }),
+    groundTruth: { requirements: { 'a square': false }, optional: noOptional() }
+  },
+  square_yellow_rotated_30: {
+    task: 'square_yellow',
+    label: 'Square 06 — Rotated 30°',
+    expected: 'Correct — rotated filled square',
+    description: '120×120 square turned by 30°; its bounding box is still square.',
+    commands: squareVariantProgram({ x: -30, y: -70, w: 120, h: 120, rotate: 30 }),
+    groundTruth: { requirements: { 'a square': true }, optional: noOptional() }
+  },
+  square_yellow_wrong_shape: {
+    task: 'square_yellow',
+    label: 'Square 07 — Wrong Shape (rectangle)',
+    expected: 'Incorrect — rectangle instead of a square',
+    description: 'Closed 100×160 rectangle drawn for the square task.',
+    commands: squareVariantProgram({ x: -80, y: -50, w: 160, h: 100 }),
+    groundTruth: { requirements: { 'a square': false }, optional: noOptional() }
+  },
+
+  // ── Rectangle: extra cases ──────────────────────────────────────────
+  rectangle_green_2to1: {
+    task: 'rectangle_green',
+    label: 'Rectangle 03 — 2:1 Landscape',
+    expected: 'Correct — wide rectangle',
+    description: 'Filled 160×80 rectangle, first side horizontal.',
+    commands: rectangleVariantProgram({ x: -80, y: 40, w: 160, h: 80, rotate: 90 }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional() }
+  },
+  rectangle_green_portrait: {
+    task: 'rectangle_green',
+    label: 'Rectangle 04 — Portrait',
+    expected: 'Correct — upright rectangle',
+    description: 'Filled 100×160 rectangle, first side vertical.',
+    commands: rectangleVariantProgram({ x: -50, y: -80, w: 160, h: 100 }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional() }
+  },
+  rectangle_green_outline: {
+    task: 'rectangle_green',
+    label: 'Rectangle 05 — Outline Only',
+    expected: 'Correct — closed rectangle, no fill',
+    description: 'Closed 160×100 outline without fill.',
+    commands: rectangleVariantProgram({ x: -80, y: 50, w: 160, h: 100, rotate: 90, fill: false }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional() }
+  },
+  rectangle_green_open_three_sides: {
+    task: 'rectangle_green',
+    label: 'Rectangle 06 — Open (3 sides)',
+    expected: 'Incomplete — one side missing',
+    description: 'Three sides of a 160×100 rectangle; the outline is open.',
+    commands: rectangleVariantProgram({ x: -80, y: 50, w: 160, h: 100, rotate: 90, sides: 3, fill: false }),
+    groundTruth: { requirements: { 'a rectangle': false }, optional: noOptional() }
+  },
+  rectangle_green_wrong_shape: {
+    task: 'rectangle_green',
+    label: 'Rectangle 07 — Wrong Shape (square)',
+    expected: 'Incorrect — square instead of a rectangle',
+    description: 'Closed 120×120 square drawn for the rectangle task.',
+    commands: rectangleVariantProgram({ x: -60, y: -60, w: 120, h: 120 }),
+    groundTruth: { requirements: { 'a rectangle': false }, optional: noOptional() }
+  },
+  rectangle_green_near_square: {
+    task: 'rectangle_green',
+    label: 'Rectangle 08 — Near-Square (ratio 1.10)',
+    expected: 'Ambiguous — a rectangle by definition, but below the 1.15 square tolerance',
+    description: '132×120 rectangle. Literal ground truth = true; the aspect rule (tolerance 1.15) is expected to call it square-like. Boundary case, reported with the override results (Sections 3.4.3 and 4.6).',
+    commands: rectangleVariantProgram({ x: -66, y: 60, w: 132, h: 120, rotate: 90 }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional() }
+  },
+  rectangle_green_rotated_30: {
+    task: 'rectangle_green',
+    label: 'Rectangle 09 — Rotated 30° (diagnostic)',
+    expected: 'Correct shape — expected false negative: bounding-box ratio ≈ 1.13 < 1.15',
+    description: '160×100 rectangle turned by 30°. A diagnostic for the bounding-box limitation of the geometric rule (Sections 3.4.3, 4.6 and 5.5).',
+    commands: rectangleVariantProgram({ x: -40, y: -60, w: 160, h: 100, rotate: 30 }),
+    groundTruth: { requirements: { 'a rectangle': true }, optional: noOptional() }
+  },
+};
+  
+function command(type, values = {}) {
+  return { type, ...values };
+}
+
+function addNumberInput(block, inputName, value) {
+  const num = workspace.newBlock('math_number');
+  num.setFieldValue(String(value), 'NUM');
+  num.initSvg();
+  num.render();
+  block.getInput(inputName).connection.connect(num.outputConnection);
+}
+
+function createTestBlock(spec) {
+  const block = workspace.newBlock(spec.type);
+  block.initSvg();
+
+  if (spec.color) block.setFieldValue(spec.color, 'COLOR');
+  if (spec.shape) block.setFieldValue(spec.shape, 'SHAPE');
+
+  if (spec.dist !== undefined) addNumberInput(block, 'DIST', spec.dist);
+  if (spec.angle !== undefined) addNumberInput(block, 'ANGLE', spec.angle);
+  if (spec.radius !== undefined) addNumberInput(block, 'RADIUS', spec.radius);
+  if (spec.size !== undefined) addNumberInput(block, 'SIZE', spec.size);
+  if (spec.x !== undefined) addNumberInput(block, 'X', spec.x);
+  if (spec.y !== undefined) addNumberInput(block, 'Y', spec.y);
+
+  block.render();
+  return block;
+}
+
+function loadCommandProgram(commands) {
+  workspace.clear();
+  let previous = null;
+
+  for (const spec of commands) {
+    const block = createTestBlock(spec);
+    if (previous) {
+      previous.nextConnection.connect(block.previousConnection);
+    }
+    previous = block;
+  }
+
+  workspace.render();
+  updateCodeViewer();
+}
+
+function houseProgram({ door = false, window = false } = {}) {
+  const c = [];
+
+  // Body: 160 × 120 rectangle.
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 0, y: 0 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 160 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 120 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 160 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 120 }));
+
+  // Roof: triangle attached to the top of the body.
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 0, y: 0 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 160 }));
+  c.push(command('t_left', { angle: 135 }));
+  c.push(command('t_forward', { dist: 113 }));
+  c.push(command('t_left', { angle: 90 }));
+  c.push(command('t_forward', { dist: 113 }));
+
+  if (door) {
+    // Door.
+    c.push(command('t_penup'));
+    c.push(command('t_setpos', { x: 45, y: -120 }));
+    c.push(command('t_pendown'));
+    c.push(command('t_right', { angle: 135 }));
+    c.push(command('t_forward', { dist: 40 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 70 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 40 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 70 }));
+  }
+
+  if (window) {
+    // Window 1: 25 × 25.
+    c.push(command('t_penup'));
+    c.push(command('t_setpos', { x: 25, y: -40 }));
+    c.push(command('t_pendown'));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+
+    // Window 2: 25 × 25.
+    c.push(command('t_penup'));
+    c.push(command('t_setpos', { x: 110, y: -40 }));
+    c.push(command('t_pendown'));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+    c.push(command('t_right', { angle: 90 }));
+    c.push(command('t_forward', { dist: 25 }));
+  }
+
+
+  return c;
+}
+
+function houseTrapezoidRoofProgram({ square = false } = {}) {
+  const width  = square ? 140 : 160;
+  const height = square ? 140 : 120;
+  const c = [];
+
+  // Body: width × height rectangle (same as in houseProgram()).
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 0, y: 0 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: width }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: height }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: width }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: height }));
+
+  // Roof: isosceles TRAPEZOID
+  const topWidth = width * 0.5;
+  const roofH    = 60;
+  const inset    = (width - topWidth) / 2;
+  const slantLen = Math.sqrt(inset * inset + roofH * roofH);
+  const phiDeg   = Math.atan2(roofH, inset) * 180 / Math.PI;
+
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 0, y: 0 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: width }));          
+  c.push(command('t_left', { angle: 180 - phiDeg }));
+  c.push(command('t_forward', { dist: slantLen }));         
+  c.push(command('t_left', { angle: phiDeg }));
+  c.push(command('t_forward', { dist: topWidth }));         
+  c.push(command('t_left', { angle: phiDeg }));
+  c.push(command('t_forward', { dist: slantLen }));        
+
+  return c;
+}
+
+function houseChimneyOnlyProgram() {
+  // Chimney first, while the turtle still has its initial heading (90).
+  // Sides end exactly on the right roof slope (roof line: y = 160 - x).
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 100, y: 60 }));   // on the roof line
+  c.push(command('t_pendown'));
+  c.push(command('t_forward', { dist: 45 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 25 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 70 }));       // ends on the roof line (x=125, y=35)
+  c.push(command('t_left', { angle: 180 }));        // restore heading 90 for the house program
+  return c.concat(houseProgram({}));
+}
+
+function incompleteHouseProgram() {
+  return houseProgram({}).slice(0, 11); // body only, roof removed
+}
+
+function houseRoofOnlyProgram() {
+  // Only the roof triangle -- body intentionally omitted, so this is the
+  // first case in the dataset where 'a rectangular house body' is False
+  // (previously that caption had zero False examples, making it
+  // impossible to calibrate at all).
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 0, y: 0 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 160 }));
+  c.push(command('t_left', { angle: 135 }));
+  c.push(command('t_forward', { dist: 113 }));
+  c.push(command('t_left', { angle: 90 }));
+  c.push(command('t_forward', { dist: 113 }));
+  return c;
+}
+
+function treeTrunkCommands() {
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: -35, y: -65 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 70 }));   // width  (was 40)
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 130 }));  // height (was 70)
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 70 }));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 130 }));
+  return c;
+}
+
+function treeProgram({ decorated = false, wrong = false } = {}) {
+  if (wrong) {
+    return [
+      command('t_penup'), command('t_setpos', { x: 0, y: -10 }),
+      command('t_pendown'), command('t_circle', { radius: 55 })
+    ];
+  }
+
+  const c = treeTrunkCommands();
+
+  // Triangular canopy.
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: -80, y: -65 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 150 }));
+  c.push(command('t_left', { angle: 120 }));
+  c.push(command('t_forward', { dist: 150 }));
+  c.push(command('t_left', { angle: 120 }));
+  c.push(command('t_forward', { dist: 150 }));
+
+  if (decorated) {
+    // Decoration: three small circles inside the canopy.
+    for (const [x, y] of [[3, -30], [-45, -60], [30, -78]]) {
+      c.push(command('t_penup'));
+      c.push(command('t_setpos', { x, y }));
+      c.push(command('t_pendown'));
+      c.push(command('t_circle', { radius: 10 }));
+    }
+  }
+  return c;
+}
+
+function treeCircularCanopyProgram() {
+  const c = treeTrunkCommands();
+  // Circle centre (0, -29), radius 80: the turtle starts at (80, -29) facing
+  // north, so the centre lies 80 px to its left. The circle reaches down to
+  // y = -109 and therefore covers the top 44 px of the trunk (top at y = -65).
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: 80, y: -29 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_circle', { radius: 80 }));
+  return c;
+}
+
+function treeCanopyOnlyProgram() {
+  // Only the triangular canopy -- trunk intentionally omitted ('canopy-only'
+  // case, Section 3.4.2): 'a tree trunk' is False while 'a tree canopy' is
+  // True for a drawing that is otherwise a normal tree.
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: -80, y: -99 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_right', { angle: 90 }));
+  c.push(command('t_forward', { dist: 150 }));
+  c.push(command('t_left', { angle: 120 }));
+  c.push(command('t_forward', { dist: 150 }));
+  c.push(command('t_left', { angle: 120 }));
+  c.push(command('t_forward', { dist: 150 }));
+  return c;
+}
+
+function treeTrunkOnlyProgram() {
+  return treeTrunkCommands();
+}
+
+// ── Single-shape task programs ──────────────────────────────────────
+// Each takes { complete } and draws either an open, unclosed outline
+// (complete: false — the shape's one requirement should read as missing)
+// or a closed, coloured, filled shape (complete: true — the requirement
+// should read as present). Colours match each task's prompt (e.g. "a
+// yellow square") so the complete stage also matches the full task-prompt
+// caption used in final-mode grading, not just the bare requirement.
+
+function squareProgram({ complete = true } = {}) {
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: -60, y: -60 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_pencolor', { color: '#f4d03f' }));
+  if (complete) {
+    c.push(command('t_fillcolor', { color: '#f4d03f' }));
+    c.push(command('t_begin_fill'));
+  }
+  const sides = complete ? 4 : 2;
+  for (let i = 0; i < sides; i++) {
+    c.push(command('t_forward', { dist: 120 }));
+    c.push(command('t_right', { angle: 90 }));
+  }
+  if (complete) c.push(command('t_end_fill'));
+  return c;
+}
+
+function rectangleProgram({ complete = true } = {}) {
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x: -80, y: -50 }));
+  c.push(command('t_pendown'));
+  c.push(command('t_pencolor', { color: '#2ecc71' }));
+  if (complete) {
+    c.push(command('t_fillcolor', { color: '#2ecc71' }));
+    c.push(command('t_begin_fill'));
+  }
+  const sideLengths = [160, 100, 160, 100];
+  const sides = complete ? 4 : 2;
+  for (let i = 0; i < sides; i++) {
+    c.push(command('t_forward', { dist: sideLengths[i] }));
+    c.push(command('t_right', { angle: 90 }));
+  }
+  if (complete) c.push(command('t_end_fill'));
+  return c;
+}
+// Generic rectangle program. Starts at (x, y) with the turtle heading north (90).
+//   rotate: extra right turn before the first side (90 = first side horizontal)
+//   sides:  4 = closed shape, 3 = open (last side missing)
+function rectShapeProgram({ x, y, w, h, rotate = 0, sides = 4, fill = true, color }) {
+  const c = [];
+  c.push(command('t_penup'));
+  c.push(command('t_setpos', { x, y }));
+  c.push(command('t_pendown'));
+  c.push(command('t_pencolor', { color }));
+  if (fill) {
+    c.push(command('t_fillcolor', { color }));
+    c.push(command('t_begin_fill'));
+  }
+  if (rotate) c.push(command('t_right', { angle: rotate }));
+  const lengths = [w, h, w, h];
+  for (let i = 0; i < sides; i++) {
+    c.push(command('t_forward', { dist: lengths[i] }));
+    c.push(command('t_right', { angle: 90 }));
+  }
+  if (fill) c.push(command('t_end_fill'));
+  return c;
+}
+function squareVariantProgram(opts)    { return rectShapeProgram({ color: '#f4d03f', ...opts }); }
+function rectangleVariantProgram(opts) { return rectShapeProgram({ color: '#2ecc71', ...opts }); }
+
+// Function declarations are hoisted, so TEST_CASES can call this while it is being built.
+function noOptional() {
+  return { 'additional decoration': false, 'a different composition': false, 'additional visual details': false };
+}
+function updateTestCaseMeta(id, status = '') {
+  const meta = document.getElementById('testCaseMeta');
+  if (!id || !TEST_CASES[id]) {
+    meta.innerHTML = 'Select a predefined program to load it into Blockly without dragging blocks manually.';
+    return;
+  }
+  const tc = TEST_CASES[id];
+  meta.innerHTML = `
+    <span class="testcase-chip">${escapeHtml(tc.label)}</span>
+    <span class="testcase-chip expected">Expected: ${escapeHtml(tc.expected)}</span>
+    <span>${escapeHtml(tc.description)}</span>
+    <span id="testCaseStatus" class="testcase-status ${status === 'running' ? 'running' : status === 'ok' ? 'ok' : ''}">${status === 'running' ? 'Running + grading…' : status === 'ok' ? '✓ Completed' : 'Ready'}</span>`;
+}
+
+function previewTestCase(id) {
+  if (!id || !TEST_CASES[id]) return;
+  const tc = TEST_CASES[id];
+  document.getElementById('taskSelect').value = tc.task;
+  setTask(tc.task);
+  loadCommandProgram(tc.commands);
+  updateTestCaseMeta(id, '');
+}
+
+function loadSelectedTestCase() {
+  const id = document.getElementById('testCaseSelect').value;
+  if (!id) { alert('Please select a test case first.'); return; }
+  previewTestCase(id);
+}
+
+function waitForAnimation() {
+  return new Promise(resolve => {
+    const check = () => {
+      if (!animRunning && animQueue.length === 0) resolve();
+      else setTimeout(check, 20);
+    };
+    check();
+  });
+}
+
+async function runCodeForTestCase() {
+  animQueue = [];
+  animRunning = false;
+  const oldSpeed = turtle.speed;
+  turtle.speed = 20;
+  turtle = { x:0, y:0, angle:90, penDown:true,
+             penColor:'#000000', fillColor:'#000000',
+             penSize:2, filling:false, fillPath:[],
+             visible:true, shapeType:'turtle', speed:20 };
+  drawLog = [];
+  drawBackground();
+
+  try {
+    const code = Blockly.JavaScript.workspaceToCode(workspace);
+    eval(code);
+    runAnimQueue();
+    await waitForAnimation();
+  } finally {
+    turtle.speed = oldSpeed;
+  }
+}
+
+async function loadRunAndGradeSelected() {
+  const id = document.getElementById('testCaseSelect').value;
+  if (!id || !TEST_CASES[id]) {
+    alert('Please select a test case first.');
+    return;
+  }
+
+  const tc = TEST_CASES[id];
+  const btn = document.getElementById('testRunGradeBtn');
+  btn.disabled = true;
+  updateTestCaseMeta(id, 'running');
+
+  try {
+    document.getElementById('taskSelect').value = tc.task;
+    setTask(tc.task);
+    loadCommandProgram(tc.commands);
+    await runCodeForTestCase();
+    const result = await submitFinal();
+    updateTestCaseMeta(id, result ? 'ok' : '');
+  } catch (err) {
+    console.error(err);
+    updateTestCaseMeta(id, '');
+    showGradeError('Test case failed: ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ════════════════════════════════════════════════
+//  Task Selection
+// ════════════════════════════════════════════════
+
+function setTask(key) {
+  const task = TASKS[key];
+  if (!task) return;
+  currentTask = { key, ...task };
+  // A fresh task attempt starts a new draft session: every "Check" call
+  // during this attempt shares one sessionId with an increasing draftIndex,
+  // so the case study (Section 4.8) can reconstruct the full draft -> final
+  // sequence for one attempt from the backend log alone.
+  currentSessionId = newSessionId();
+  currentDraftIndex = 0;
+
+  const promptEl = document.getElementById('taskPrompt');
+  promptEl.innerHTML = `
+    <div style="width:100%">
+      <div class="task-prompt-text">📌 ${task.prompt}</div>
+      <div class="task-prompt-sub">
+        ${task.tags.map(t => `<span class="task-tag">${t}</span>`).join('')}
+        <span style="color:var(--muted)">Passing score: ≥${task.passMark}/100</span>
+      </div>
+    </div>`;
+
+  document.getElementById('checkBtn').disabled = false;
+  document.getElementById('submitFinalBtn').disabled = false;
+  closeGradePanel();
+}
+
+function selectTask(key) {
+  if (key) setTask(key);
+}
+
+function pickRandomTask() {
+  const keys = Object.keys(TASKS);
+  const key = keys[Math.floor(Math.random() * keys.length)];
+  document.getElementById('taskSelect').value = key;
+  setTask(key);
+}
+
+// ════════════════════════════════════════════════
+//  AI Analysis + Creativity-aware Formative Grading
+// ════════════════════════════════════════════════
+
+function getCanvasBase64() {
+  // The exported PNG is the canvas exactly as the student sees it (Section
+  // 3.2), INCLUDING the turtle icon: renderAll() takes no argument and always
+  // draws the icon while turtle.visible is true.
+  renderAll();
+  const tmp = document.createElement('canvas');
+  tmp.width = canvas.width; tmp.height = canvas.height;
+  const tc = tmp.getContext('2d');
+  tc.fillStyle = 'white'; tc.fillRect(0, 0, tmp.width, tmp.height);
+  tc.drawImage(canvas, 0, 0);
+  const data = tmp.toDataURL('image/png').split(',')[1];
+  renderAll();
+  return data;
+}
+
+function isCanvasBlank() {
+  const blank = document.createElement('canvas');
+  blank.width = canvas.width; blank.height = canvas.height;
+  return canvas.toDataURL() === blank.toDataURL();
+}
+
+function getCodeStats() {
+  const code = Blockly.JavaScript.workspaceToCode(workspace);
+  return {
+    hasColor: /T_pencolor|T_fillcolor/.test(code),
+    hasFill: /T_begin_fill/.test(code),
+    lineCount: code.split('\n').filter(l => l.trim()).length,
+    raw: code,
+  };
+}
+
+function scoreClass(score) {
+  if (score >= 85) return 'score-A';
+  if (score >= 70) return 'score-B';
+  if (score >= 55) return 'score-C';
+  return 'score-D';
+}
+
+function escapeHtml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderRequirement(req) {
+  const ok = !!req.satisfied;
+  return `
+    <div class="analysis-item ${ok ? 'analysis-ok' : 'analysis-warn'}">
+      <span class="analysis-icon">${ok ? '✓' : '!'}</span>
+      <span>${escapeHtml(req.description)}</span>
+      <strong>${ok ? 'Satisfied' : 'Unclear'}</strong>
+    </div>`;
+}
+
+function renderFeature(feature) {
+  return `<span class="feature-chip">✨ ${escapeHtml(feature.feature)}</span>`;
+}
+
+function renderGradeResult(result, task) {
+  if (result.mode === 'draft') return renderDraftResult(result, task);
+  return renderFinalResult(result, task);
+}
+
+// Draft mode: purely descriptive. No score, no pass/fail, no creativity
+// value of any kind is shown — only what is recognised, what is still
+// needed, and open-ended (skippable) ideas.
+function renderDraftResult(result, task) {
+  const seen = (result.seen || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')
+    || '<li style="color:var(--muted)">Nothing clearly recognisable yet — try running your program first.</li>';
+  const missing = (result.missing || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+  const suggestions = (result.openSuggestions || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+
+  return `
+    <div class="score-row">
+      <div class="score-meta" style="width:100%">
+        <div class="score-verdict" style="color:#00e5a0">🔍 Draft check — not a grade</div>
+        <div class="score-detail">
+          Currently recognised as <strong>${escapeHtml(result.recognizedAs || 'unclear')}</strong>
+          (${result.recognitionConfidence ?? 0}%)<br>
+          <span style="color:var(--muted)">This is descriptive feedback only. Keep working and check again anytime — nothing here is scored.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="analysis-section">
+      <div class="analysis-title">👀 What I can see so far</div>
+      <ul class="feedback-list">${seen}</ul>
+    </div>
+
+    ${missing ? `
+    <div class="analysis-section">
+      <div class="analysis-title">🧩 Still needed to complete the task</div>
+      <ul class="feedback-list">${missing}</ul>
+    </div>` : `
+    <div class="analysis-section">
+      <div class="analysis-title">🧩 Required elements</div>
+      <div style="font-size:12px;color:var(--muted)">All required elements appear to be present. You're free to submit, or keep exploring.</div>
+    </div>`}
+
+    ${suggestions ? `
+    <div class="analysis-section">
+      <div class="analysis-title">💡 A few optional ideas (totally up to you)</div>
+      <ul class="feedback-list">${suggestions}</ul>
+    </div>` : ''}
+
+    <div class="method-note">${escapeHtml(result.methodNote || '')}</div>`;
+}
+
+// Final mode: correctness-only. No creativity/novelty score is shown here —
+// creativity is supported through draft-mode feedback, never graded.
+function renderFinalResult(result, task) {
+  const scores = result.scores || {};
+  const total = scores.total ?? 0;
+  const passed = !!result.passed;
+  const cls = passed ? 'score-good' : 'score-warn';
+  const recognition = result.recognition || {};
+  const recognitionLabel = recognition.shape || 'Unknown';
+  const recognitionConfidence = recognition.confidence ?? 0;
+  const statusText = passed ? 'Task completed' : 'Needs clarification';
+  const statusEmoji = passed ? '✓' : '△';
+  const color = passed ? '#00e5a0' : '#f5a623';
+  const features = (result.optionalFeatures || []).map(renderFeature).join('');
+  const strengths = (result.feedback?.strengths || []).map(x => `<li>${x}</li>`).join('');
+  const suggestions = (result.feedback?.suggestions || []).map(x => `<li>${x}</li>`).join('');
+
+  return `
+    <div class="score-row">
+      <div class="score-circle ${cls}">
+        <span class="score-num">${total}</span>
+        <span class="score-unit">/100</span>
+      </div>
+      <div class="score-meta">
+        <div class="score-verdict" style="color:${color}">${statusEmoji} ${statusText}</div>
+        <div class="score-detail">
+          Recognised as <strong>${escapeHtml(recognitionLabel)}</strong> (${recognitionConfidence}%)<br>
+          Passing threshold: ${task.passMark} pts<br>
+          <span style="color:var(--muted)">Final grading is correctness-only — creativity is not scored.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="breakdown">
+      <div class="bd-row">
+        <span class="bd-label">Correctness (100)</span>
+        <div class="bd-track"><div class="bd-fill" style="width:${scores.correctness}%;background:#00e5a0"></div></div>
+        <span class="bd-val">${scores.correctness}</span>
+      </div>
+    </div>
+
+    <div class="analysis-section">
+      <div class="analysis-title">🔎 Task recognition & requirements</div>
+      <div class="analysis-summary">
+        <strong>${escapeHtml(task.prompt)}</strong>
+        <span class="analysis-badge ${passed ? 'badge-ok' : 'badge-warn'}">${passed ? 'COMPLETED' : 'REVIEW'}</span>
+      </div>
+      ${(result.requirements || []).map(renderRequirement).join('')}
+      ${features ? `<div class="feature-list"><div class="mini-label">Detected beyond the minimum (not scored)</div>${features}</div>` : ''}
+    </div>
+
+    <div class="analysis-section feedback-section">
+      <div class="analysis-title">💬 Feedback</div>
+      <div class="feedback-heading">What you did well</div>
+      <ul class="feedback-list">${strengths}</ul>
+      <div class="feedback-heading">How you could develop the solution</div>
+      <ul class="feedback-list">${suggestions}</ul>
+    </div>
+
+    <div style="margin-top:10px;font-size:10px;color:var(--muted);border-top:1px solid var(--border);padding-top:8px">
+      CLIP top-3: ${(result.top3 || []).map(x => `<span style="color:var(--text)">${escapeHtml(x.shape)}</span> ${x.confidence}%`).join(' · ')}
+    </div>`;
+}
+
+// Shared network call for both modes; `isFinal` selects draft vs. final
+// grading server-side (Section 3.2). Draft checks increment
+// draftIndex within the current attempt's sessionId so the case study's
+// studies can reconstruct the full sequence from the backend log.
+async function callAnalyze(isFinal) {
+  if (!currentTask) { alert('Please select a task first!'); return null; }
+  if (isCanvasBlank()) { showGradeError('Canvas is empty — click ▶ Run first!'); return null; }
+  if (!currentSessionId) currentSessionId = newSessionId();
+
+  const panel = document.getElementById('gradePanel');
+  const content = document.getElementById('gradeContent');
+  const checkBtn = document.getElementById('checkBtn');
+  const submitBtn = document.getElementById('submitFinalBtn');
+
+  panel.classList.remove('hidden');
+  checkBtn.disabled = true;
+  submitBtn.disabled = true;
+  content.innerHTML = isFinal
+    ? '<div class="grade-loading"><div class="grade-spinner"></div>Grading final submission (correctness only)...</div>'
+    : '<div class="grade-loading"><div class="grade-spinner"></div>Looking at your drawing so far...</div>';
+
+  const backendUrl = document.getElementById('backendUrl').value.trim();
+  const base64 = getCanvasBase64();
+  const codeStats = getCodeStats();
+  const draftIndex = isFinal ? currentDraftIndex : currentDraftIndex++;
+
+  try {
+    const res = await fetch(backendUrl + '/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        image: base64,
+        task: currentTask.key,
+        codeStats,
+        passMark: currentTask.passMark,
+        final: isFinal,
+        sessionId: currentSessionId,
+        draftIndex,
+      })
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+      throw new Error(err.error || 'Server error ' + res.status);
+    }
+    const result = await res.json();
+    lastGradeResult = { result, task: currentTask, codeStats, ts: Date.now() };
+    content.innerHTML = renderGradeResult(result, currentTask);
+    return result;
+  } catch (err) {
+    const hint = err.message.toLowerCase().includes('fetch')
+      ? '<br><small>→ Make sure the backend is running: <code>python app_neudemo_1_final.py</code></small>'
+      : '';
+    showGradeError(err.message + hint);
+    return null;
+  } finally {
+    checkBtn.disabled = false;
+    submitBtn.disabled = false;
+  }
+}
+
+function checkDraft() { return callAnalyze(false); }
+function submitFinal() { return callAnalyze(true); }
+
+function showGradeError(msg) {
+  const panel = document.getElementById('gradePanel');
+  const content = document.getElementById('gradeContent');
+  panel.classList.remove('hidden');
+  content.innerHTML = `<div style="color:var(--danger);font-size:12px;padding:4px 0">❌ ${msg}</div>`;
+  document.getElementById('checkBtn').disabled = false;
+  document.getElementById('submitFinalBtn').disabled = false;
+}
+
+function closeGradePanel() {
+  document.getElementById('gradePanel').classList.add('hidden');
+}
+
+// ════════════════════════════════════════════════
+//  Test-case sweep (evaluation only): scores every TEST_CASES entry once
+//  in final mode with debug:true and collects the raw (un-normalised) CLIP
+//  similarities and decisions next to each case's groundTruth (Section
+//  3.3.3, first purpose; results in Sections 4.5 and 4.7).
+//  NOT used for calibration: the backend constants were derived only from
+//  the training and validation splits of the Pillow dataset, and the
+//  Blockly test cases were never consulted (Section 3.5.4). The CSV keeps
+//  its historical file name. This never touches student-facing grading --
+//  it only reads what /analyze already returns (plus the "_debug" block).
+// ════════════════════════════════════════════════
+
+async function sweepOneTestCase(id) {
+  const tc = TEST_CASES[id];
+  const task = TASKS[tc.task];
+
+  // Load + render this case's program exactly like "Load & Grade" does,
+  // reusing the existing preview/run pipeline so the rendered PNG matches
+  // what a real submission for this case would look like.
+  document.getElementById('taskSelect').value = tc.task;
+  setTask(tc.task);
+  loadCommandProgram(tc.commands);
+  await runCodeForTestCase();
+
+  const backendUrl = document.getElementById('backendUrl').value.trim();
+  const image = getCanvasBase64();
+  const codeStats = getCodeStats();
+
+  const res = await fetch(backendUrl + '/analyze', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      image,
+      task: tc.task,
+      codeStats,
+      passMark: task.passMark,
+      final: true,
+      debug: true,
+      sessionId: 'calibration-sweep',
+      draftIndex: 0,
+    }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'HTTP ' + res.status }));
+    throw new Error(`[${id}] ${err.error || 'Server error ' + res.status}`);
+  }
+  const result = await res.json();
+
+  const rows = [];
+  for (const r of result.requirements || []) {
+    rows.push({
+      case: id,
+      task: tc.task,
+      kind: 'requirement',
+      label: r.description,
+      raw_similarity: r.similarity,
+      system_satisfied: r.satisfied,
+      ground_truth: tc.groundTruth.requirements[r.description],
+    });
+  }
+  const rawOpt = (result._debug && result._debug.raw_optional_similarities) || {};
+  for (const [label, sim] of Object.entries(rawOpt)) {
+    rows.push({
+      case: id,
+      task: tc.task,
+      kind: 'optional',
+      label,
+      raw_similarity: sim,
+      system_satisfied: (result.optionalFeatures || []).some(f => f.feature === label),
+      ground_truth: (tc.groundTruth.optional || {})[label],
+    });
+  }
+  rows.push({
+    case: id,
+    task: tc.task,
+    kind: 'task_sim (whole image)',
+    label: task.prompt,
+    raw_similarity: result._debug ? result._debug.raw_task_sim : null,
+    system_satisfied: result.passed,
+    ground_truth: null,
+  });
+  return rows;
+}
+
+async function sweepAllTestCases({ onProgress } = {}) {
+  const ids = Object.keys(TEST_CASES);
+  const allRows = [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i];
+    if (onProgress) onProgress(i + 1, ids.length, id);
+    try {
+      const rows = await sweepOneTestCase(id);
+      allRows.push(...rows);
+    } catch (err) {
+      console.error(err);
+      allRows.push({ case: id, task: TEST_CASES[id].task, kind: 'ERROR', label: err.message,
+                     raw_similarity: null, system_satisfied: null, ground_truth: null });
+    }
+  }
+  console.table(allRows);
+  window._lastSweepRows = allRows; // so it can be inspected/exported after the fact
+  return allRows;
+}
+// Override ablation (Sections 3.5.3 and 4.6): scores the 16 square and
+// rectangle cases twice, with the geometric override on and off
+// (debug option disable_override, not available in normal use).
+async function sweepOverrideAblation({ onProgress } = {}) {
+  const ids = Object.keys(TEST_CASES).filter(id => ['square_yellow', 'rectangle_green'].includes(TEST_CASES[id].task));
+  const backendUrl = document.getElementById('backendUrl').value.trim();
+  const rows = [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i], tc = TEST_CASES[id], task = TASKS[tc.task];
+    const caption = tc.task === 'square_yellow' ? 'a square' : 'a rectangle';
+    if (onProgress) onProgress(i + 1, ids.length, id);
+
+    document.getElementById('taskSelect').value = tc.task;
+    setTask(tc.task);
+    loadCommandProgram(tc.commands);
+    await runCodeForTestCase();
+    const image = getCanvasBase64();
+    const codeStats = getCodeStats();
+
+    for (const disable of [false, true]) {
+      const res = await fetch(backendUrl + '/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          image, task: tc.task, codeStats, passMark: task.passMark,
+          final: true, debug: true, disable_override: disable,
+          sessionId: 'override-ablation', draftIndex: 0,
+        }),
+      });
+      if (!res.ok) throw new Error(`[${id}] HTTP ${res.status}`);
+      const r = await res.json();
+      const req = (r.requirements || []).find(x => x.description === caption);
+      rows.push({
+        case: id, task: tc.task,
+        kind: disable ? 'requirement (override OFF)' : 'requirement (override ON)',
+        label: caption,
+        raw_similarity: req ? req.similarity : null,
+        system_satisfied: req ? req.satisfied : null,
+        ground_truth: tc.groundTruth.requirements[caption],
+      });
+    }
+  }
+  console.table(rows);
+  window._lastAblationRows = rows;
+  return rows;
+}
+
+// Console:
+//   const ab = await sweepOverrideAblation({ onProgress: (i,n,id) => console.log(`${i}/${n} ${id}`) });
+//   downloadSweepCsv(ab);   // rename the downloaded file, e.g. override_ablation_YYYYMMDD.csv
+
+function rowsToCsv(rows) {
+  const cols = ['case', 'task', 'kind', 'label', 'raw_similarity', 'system_satisfied', 'ground_truth'];
+  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [cols.join(',')];
+  for (const r of rows) lines.push(cols.map(c => esc(r[c])).join(','));
+  return lines.join('\n');
+}
+
+function downloadSweepCsv(rows) {
+  const csv = rowsToCsv(rows || window._lastSweepRows || []);
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'clip_raw_similarity_calibration.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Console usage:
+//   const rows = await sweepAllTestCases({ onProgress: (i,n,id) => console.log(`${i}/${n} ${id}`) });
+//   downloadSweepCsv(rows);
+
+// ════════════════════════════════════════════════
+//  Initial render
+// ════════════════════════════════════════════════
+resetTurtle();
+
+// Attach workspace change listener AFTER workspace is created
+workspace.addChangeListener(scheduleCodeUpdate);
+updateCodeViewer(); // initial pass
+</script>
+</body>
+</html>
